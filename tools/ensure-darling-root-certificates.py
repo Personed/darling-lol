@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -289,8 +290,11 @@ def main(argv=None):
         except (Failure, OSError):
             return 1
     try:
-        return ensure(args.prefix.expanduser(), args.bundle or default_bundle(), args.darling.split(), args.force)
-    except (Failure, OSError) as error:
+        darling = shlex.split(args.darling)
+        if not darling:
+            raise Failure('a Darling command is required')
+        return ensure(args.prefix.expanduser(), args.bundle or default_bundle(), darling, args.force)
+    except (Failure, OSError, ValueError) as error:
         print(f'Darling system root certificates were not installed: {error}', file=sys.stderr, flush=True)
         return 1
 

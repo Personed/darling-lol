@@ -12,6 +12,7 @@ from pathlib import Path
 import plistlib
 import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,7 @@ class RootCertificateTests(unittest.TestCase):
         self.bundle.write_bytes(self.data)
         self.prefix = self.root / 'prefix'
         self.prefix.mkdir()
-        stubs = self.root / 'bin'
+        stubs = self.root / 'bin with spaces'
         stubs.mkdir()
         for name, text in (('darling', DARLING_STUB), ('security', SECURITY_STUB)):
             # /usr/bin/env is not everywhere (e.g. the Nix build sandbox).
@@ -115,7 +116,7 @@ class RootCertificateTests(unittest.TestCase):
         try:
             with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
                 status = tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle or self.bundle),
-                                       '--darling', ' '.join(self.darling)])
+                                       '--darling', shlex.join(self.darling)])
         finally:
             os.environ.clear()
             os.environ.update(saved)
@@ -174,7 +175,7 @@ class RootCertificateTests(unittest.TestCase):
         self.assertEqual(
             1,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
         folder = self.prefix / 'System/Library/Keychains'
         folder.mkdir(parents=True)
@@ -184,7 +185,7 @@ class RootCertificateTests(unittest.TestCase):
         self.assertEqual(
             0,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
         stamp = folder / tool['STAMP']
         valid_stamp = stamp.read_text()
@@ -192,7 +193,7 @@ class RootCertificateTests(unittest.TestCase):
         self.assertEqual(
             1,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
         stamp.write_text(valid_stamp)
         for name in (tool['KEYCHAIN'], tool['TRUST_SETTINGS']):
@@ -203,14 +204,14 @@ class RootCertificateTests(unittest.TestCase):
                 self.assertEqual(
                     1,
                     tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                                  '--darling', ' '.join(self.darling), '--check']),
+                                  '--darling', shlex.join(self.darling), '--check']),
                 )
                 path.write_bytes(original)
         bundle.write_bytes(b'-----BEGIN CERTIFICATE-----\nBAUG\n-----END CERTIFICATE-----\n')
         self.assertEqual(
             1,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
         self.assertEqual(self.log.read_text(), '')
 
