@@ -484,9 +484,14 @@ def _core_limit():
 
 
 def check_kernel(facts):
-    if kernel_tuple(facts['host']['kernel']) < MIN_KERNEL:
-        return 'warn', 'Kernel %s is older than 5.10; Vulkan and DRM fixes may be missing' % facts['host']['kernel']
-    return 'ok', 'Kernel %s' % facts['host']['kernel']
+    release = facts['host']['kernel']
+    version = kernel_tuple(release)
+    if version == (0,):
+        return 'warn', 'Could not determine the kernel version from %s.' % release
+    if version < MIN_KERNEL:
+        minimum = '.'.join(map(str, MIN_KERNEL))
+        return 'warn', 'Kernel %s is older than %s. Vulkan and DRM fixes may be missing.' % (release, minimum)
+    return 'ok', 'Kernel %s' % release
 
 
 def check_memory(facts):

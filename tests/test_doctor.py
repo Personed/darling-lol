@@ -51,10 +51,14 @@ def facts(**overrides):
 class CheckTests(unittest.TestCase):
     def test_kernel_rejects_old_release(self):
         self.assertEqual(doctor.check_kernel(facts(host={'kernel': '5.4.0'}))[0], 'warn')
-        self.assertEqual(doctor.check_kernel(facts(host={'kernel': '5.13.0'}))[0], 'warn')
+        status, message = doctor.check_kernel(facts(host={'kernel': '5.13.0'}))
+        self.assertEqual(status, 'warn')
+        self.assertIn('older than 5.14', message)
         self.assertEqual(doctor.check_kernel(facts(host={'kernel': '5.14.0'}))[0], 'ok')
         self.assertEqual(doctor.check_kernel(facts(host={'kernel': '6.8.0-arch1'}))[0], 'ok')
-        self.assertEqual(doctor.check_kernel(facts(host={'kernel': 'unparsed'}))[0], 'warn')
+        status, message = doctor.check_kernel(facts(host={'kernel': 'unparsed'}))
+        self.assertEqual(status, 'warn')
+        self.assertIn('Could not determine the kernel version', message)
 
     def test_memory_requires_minimum(self):
         low = facts(memory={'total': 2 * GIB, 'swap': 0, 'total_gib': 2.0, 'swap_gib': 0.0})
