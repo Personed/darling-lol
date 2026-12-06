@@ -175,7 +175,7 @@ def current(folder, digest):
         stamp = json.loads((folder / STAMP).read_text())
     except (OSError, ValueError):
         return False
-    return (stamp.get('digest') == digest and (folder / KEYCHAIN).is_file()
+    return (isinstance(stamp, dict) and stamp.get('digest') == digest and (folder / KEYCHAIN).is_file()
             and (folder / TRUST_SETTINGS).is_file())
 
 

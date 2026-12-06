@@ -186,6 +186,15 @@ class RootCertificateTests(unittest.TestCase):
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
                           '--darling', ' '.join(self.darling), '--check']),
         )
+        stamp = folder / tool['STAMP']
+        valid_stamp = stamp.read_text()
+        stamp.write_text('null\n')
+        self.assertEqual(
+            1,
+            tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
+                          '--darling', ' '.join(self.darling), '--check']),
+        )
+        stamp.write_text(valid_stamp)
         bundle.write_bytes(b'-----BEGIN CERTIFICATE-----\nBAUG\n-----END CERTIFICATE-----\n')
         self.assertEqual(
             1,
