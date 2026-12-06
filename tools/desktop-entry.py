@@ -246,7 +246,9 @@ def shortcut_directories() -> list[Path]:
     """Return the desktop directories that hold launcher shortcuts."""
     directories: list[Path] = []
     try:
-        result = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            ["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, check=False, timeout=2
+        )
         value = result.stdout.rstrip("\r\n")
         if result.returncode == 0 and value:
             path = Path(value)
@@ -254,7 +256,7 @@ def shortcut_directories() -> list[Path]:
                 return []  # XDG uses the home directory when the desktop directory is disabled.
             if path.is_absolute() and path.is_dir():
                 directories.append(path)
-    except Exception:
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
         pass
     for candidate in [HOST_HOME / "Desktop"]:
         if candidate.is_dir() and candidate not in directories:
