@@ -28,6 +28,7 @@ import json
 import math
 import os
 import re
+import stat
 import statistics
 import sys
 import time
@@ -60,10 +61,11 @@ def discover(prefix=None):
     candidates = []
     for path in Path(prefix, DEFAULT_GAME_LOGS).glob('*/*_netstats.csv'):
         try:
-            modified = path.stat().st_mtime
+            metadata = path.stat()
         except FileNotFoundError:
             continue
-        candidates.append((modified, path))
+        if stat.S_ISREG(metadata.st_mode):
+            candidates.append((metadata.st_mtime, path))
     candidates.sort(key=lambda item: item[0], reverse=True)
     return [path for _, path in candidates]
 
@@ -81,7 +83,7 @@ def read_rows(path):
                 game_time = float(row.get(TIME_COLUMN) or 0)
             except (TypeError, ValueError):
                 continue
-            if (math.isfinite(frametime) and 0 < frametime <= MAX_FRAMETIME_SECONDS
+            if (0 < frametime <= MAX_FRAMETIME_SECONDS and math.isfinite(1 / frametime)
                     and math.isfinite(game_time) and 0 <= game_time <= MAX_GAME_SECONDS):
                 yield game_time, frametime
 

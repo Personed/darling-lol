@@ -67,6 +67,13 @@ class MeasureTests(unittest.TestCase):
             handle.write(b'0.0\xff4,0,10,0,0\n0.08,0,20,0,0\n')
         self.assertEqual(list(perf.read_rows(path)), [(0.0, 0.04), (20.0, 0.08)])
 
+    def test_skips_frametimes_that_would_produce_infinite_fps(self):
+        path = write_match(self.root, [5e-324, 0.025])
+        result = perf.measure(path)
+        self.assertEqual(result['samples'], 1)
+        self.assertEqual(result['avg_fps'], 40.0)
+        json.dumps(result, allow_nan=False)
+
     def test_non_finite_time_and_huge_frames_are_skipped(self):
         path = self.root / '2026-01-01T00-00-00' / '2026-01-01T00-00-00_netstats.csv'
         path.parent.mkdir()
@@ -128,6 +135,12 @@ class DiscoveryTests(unittest.TestCase):
     def test_missing_log_target_does_not_hide_other_matches(self):
         link = self.new.with_name('missing_netstats.csv')
         link.symlink_to(self.new.with_name('removed.csv'))
+        self.assertEqual(perf.discover(self.prefix), [self.new, self.old])
+
+    def test_non_regular_netstats_paths_are_skipped(self):
+        self.new.with_name('directory_netstats.csv').mkdir()
+        if hasattr(os, 'mkfifo'):
+            os.mkfifo(self.new.with_name('pipe_netstats.csv'))
         self.assertEqual(perf.discover(self.prefix), [self.new, self.old])
 
 
