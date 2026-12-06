@@ -169,6 +169,18 @@ class RootCertificateTests(unittest.TestCase):
         self.assertTrue(kept, output)
         shutil.rmtree(kept.group(1))
 
+    def test_stamp_failure_keeps_the_guest_diagnostics(self):
+        folder = self.prefix / 'System/Library/Keychains'
+        (folder / tool['STAMP']).mkdir(parents=True)
+
+        status, output = self.run_tool()
+        self.assertEqual(status, 1, output)
+        kept = re.search(r'work files kept in ([^\n]+)', output)
+        self.assertIsNotNone(kept, output)
+        work = Path(kept.group(1))
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        self.assertTrue((work / 'guest.log').is_file(), output)
+
     def test_check_flag_reports_currency_without_starting_darling(self):
         bundle = self.root / 'test-bundle.pem'
         bundle.write_bytes(b'-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n')

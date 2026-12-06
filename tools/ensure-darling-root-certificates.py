@@ -253,9 +253,6 @@ def ensure(prefix, bundle, darling, force=False, timeout=600):
         if present != wanted:
             print(f'Root certificates: the guest rejected {len(wanted - present)} of {len(wanted)}; '
                   f'see {work}/add-errors.txt', file=sys.stderr, flush=True)
-            # Kept for inspection; the outputs are still published.
-        else:
-            keep = False
         if not (work / 'placed').exists():
             # A running guest could not see a new directory; publish on the host for
             # the next Darling start.
@@ -264,6 +261,7 @@ def ensure(prefix, bundle, darling, force=False, timeout=600):
                 print('Darling system root store installed; it takes effect after `darling shutdown`',
                       file=sys.stderr, flush=True)
         write_stamp(folder, digest, bundle, roots, present)
+        keep = present != wanted
         print(f'Darling system root store has {len(present)} certificates', flush=True)
         return 0
     except OSError as error:
