@@ -56,6 +56,11 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(perf.measure(path)['file'], path.name)
         self.assertNotIn(str(self.root), json.dumps(perf.measure(path)))
 
+    def test_utf8_bom_does_not_hide_the_frametime_column(self):
+        path = write_match(self.root, [0.04])
+        path.write_bytes(bytes.fromhex('efbbbf') + path.read_bytes())
+        self.assertEqual(perf.measure(path)['avg_fps'], 25.0)
+
     def test_non_finite_time_and_huge_frames_are_skipped(self):
         path = self.root / '2026-01-01T00-00-00' / '2026-01-01T00-00-00_netstats.csv'
         path.parent.mkdir()

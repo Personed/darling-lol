@@ -71,7 +71,7 @@ def discover(prefix=None):
 def read_rows(path):
     """Yield (game_time, frametime_seconds) for usable rows."""
     try:
-        handle = open(path, newline='')
+        handle = open(path, encoding='utf-8-sig', newline='')
     except OSError:
         return
     with handle:
