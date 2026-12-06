@@ -57,8 +57,15 @@ def default_prefix():
 def discover(prefix=None):
     """Return netstats files, newest first, for a Darling prefix."""
     prefix = Path(prefix or default_prefix()).expanduser()
-    return sorted(Path(prefix, DEFAULT_GAME_LOGS).glob('*/*_netstats.csv'),
-                  key=lambda path: path.stat().st_mtime, reverse=True)
+    candidates = []
+    for path in Path(prefix, DEFAULT_GAME_LOGS).glob('*/*_netstats.csv'):
+        try:
+            modified = path.stat().st_mtime
+        except FileNotFoundError:
+            continue
+        candidates.append((modified, path))
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [path for _, path in candidates]
 
 
 def read_rows(path):

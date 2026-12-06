@@ -114,6 +114,11 @@ class DiscoveryTests(unittest.TestCase):
     def test_newest_first_and_only_netstats(self):
         self.assertEqual(perf.discover(self.prefix), [self.new, self.old])
 
+    def test_missing_log_target_does_not_hide_other_matches(self):
+        link = self.new.with_name('missing_netstats.csv')
+        link.symlink_to(self.new.with_name('removed.csv'))
+        self.assertEqual(perf.discover(self.prefix), [self.new, self.old])
+
 
 class OutputTests(unittest.TestCase):
     def setUp(self):
