@@ -63,7 +63,9 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(doctor.check_memory(tight)[0], 'warn')
         self.assertEqual(doctor.check_memory(facts())[0], 'ok')
         unknown = facts(memory={'total': 0, 'swap': 0, 'total_gib': 0.0, 'swap_gib': 0.0})
-        self.assertEqual(doctor.check_memory(unknown)[0], 'ok')
+        status, message = doctor.check_memory(unknown)
+        self.assertEqual(status, 'warn')
+        self.assertIn('Could not determine total RAM', message)
 
     def test_disk_space(self):
         self.assertEqual(doctor.check_disk(facts(disk={'free': 1 * GIB, 'free_gib': 1.0}))[0], 'fail')

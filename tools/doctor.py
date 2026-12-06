@@ -491,9 +491,11 @@ def check_kernel(facts):
 
 def check_memory(facts):
     total = facts['memory']['total']
-    if total and total < MIN_RAM_GIB * 1024 ** 3:
+    if not total:
+        return 'warn', 'Could not determine total RAM from /proc/meminfo.'
+    if total < MIN_RAM_GIB * 1024 ** 3:
         return 'fail', 'Only %s GiB RAM; the client and game need more' % facts['memory']['total_gib']
-    if total and total < WARN_RAM_GIB * 1024 ** 3:
+    if total < WARN_RAM_GIB * 1024 ** 3:
         return 'warn', '%s GiB RAM is tight; close other applications' % facts['memory']['total_gib']
     return 'ok', '%s GiB RAM, %s GiB swap' % (facts['memory']['total_gib'], facts['memory']['swap_gib'])
 
