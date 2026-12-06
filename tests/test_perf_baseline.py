@@ -61,6 +61,12 @@ class MeasureTests(unittest.TestCase):
         path.write_bytes(bytes.fromhex('efbbbf') + path.read_bytes())
         self.assertEqual(perf.measure(path)['avg_fps'], 25.0)
 
+    def test_invalid_utf8_in_one_sample_preserves_other_samples(self):
+        path = write_match(self.root, [0.04])
+        with path.open('ab') as handle:
+            handle.write(b'0.0\xff4,0,10,0,0\n0.08,0,20,0,0\n')
+        self.assertEqual(list(perf.read_rows(path)), [(0.0, 0.04), (20.0, 0.08)])
+
     def test_non_finite_time_and_huge_frames_are_skipped(self):
         path = self.root / '2026-01-01T00-00-00' / '2026-01-01T00-00-00_netstats.csv'
         path.parent.mkdir()
