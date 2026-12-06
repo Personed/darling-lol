@@ -247,9 +247,12 @@ def shortcut_directories() -> list[Path]:
     directories: list[Path] = []
     try:
         result = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, check=False)
-        if result.returncode == 0 and result.stdout.strip():
-            path = Path(result.stdout.strip())
-            if path.is_dir():
+        value = result.stdout.rstrip("\r\n")
+        if result.returncode == 0 and value:
+            path = Path(value)
+            if path == HOST_HOME:
+                return []  # XDG uses the home directory when the desktop directory is disabled.
+            if path.is_absolute() and path.is_dir():
                 directories.append(path)
     except Exception:
         pass
