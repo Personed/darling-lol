@@ -77,12 +77,24 @@ def asn1_issuer(der):
 
 @unittest.skipUnless(shutil.which('openssl'), 'openssl is required')
 class RootCertificateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = b''.join(
+            subprocess.run(
+                ['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+                 '-nodes', '-keyout', os.devnull, '-subj', f'/CN=Fixture Root {serial}',
+                 '-set_serial', str(serial), '-days', '1'],
+                capture_output=True, check=True,
+            ).stdout
+            for serial in (1, 2, 128, 256)
+        )
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.bundle = tool['default_bundle']()
-        self.data = self.bundle.read_bytes()
+        self.bundle = self.root / 'roots.pem'
+        self.bundle.write_bytes(self.data)
         self.prefix = self.root / 'prefix'
         self.prefix.mkdir()
         stubs = self.root / 'bin'
@@ -111,11 +123,8 @@ class RootCertificateTests(unittest.TestCase):
 
     def test_fields_match_openssl(self):
         roots = tool['load_roots'](self.data, report=lambda line: None)
-        self.assertGreater(len(roots), 50)
-        samples = [roots[0], roots[len(roots) // 2], roots[-1]]
-        # Include a serial whose INTEGER needs a leading zero octet, if the bundle has one.
-        samples += [cert for cert in roots if cert['serial'][0] == 0][:1]
-        for cert in samples:
+        self.assertEqual(len(roots), 4)
+        for cert in roots:
             fingerprint = openssl(cert['der'], '-fingerprint', '-sha1').split('=', 1)[1].strip()
             self.assertEqual(cert['sha1'], fingerprint.replace(':', ''))
             serial = openssl(cert['der'], '-serial').split('=', 1)[1].strip()
