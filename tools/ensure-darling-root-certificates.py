@@ -173,10 +173,15 @@ def bundle_digest(data):
 def current(folder, digest):
     try:
         stamp = json.loads((folder / STAMP).read_text())
+        if not isinstance(stamp, dict) or stamp.get('digest') != digest:
+            return False
+        for name in (KEYCHAIN, TRUST_SETTINGS):
+            path = folder / name
+            if not path.is_file() or path.stat().st_size == 0:
+                return False
+        return True
     except (OSError, ValueError):
         return False
-    return (isinstance(stamp, dict) and stamp.get('digest') == digest and (folder / KEYCHAIN).is_file()
-            and (folder / TRUST_SETTINGS).is_file())
 
 
 def server_running(prefix):

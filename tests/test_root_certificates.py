@@ -195,6 +195,17 @@ class RootCertificateTests(unittest.TestCase):
                           '--darling', ' '.join(self.darling), '--check']),
         )
         stamp.write_text(valid_stamp)
+        for name in (tool['KEYCHAIN'], tool['TRUST_SETTINGS']):
+            with self.subTest(output=name):
+                path = folder / name
+                original = path.read_bytes()
+                path.write_bytes(b'')
+                self.assertEqual(
+                    1,
+                    tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
+                                  '--darling', ' '.join(self.darling), '--check']),
+                )
+                path.write_bytes(original)
         bundle.write_bytes(b'-----BEGIN CERTIFICATE-----\nBAUG\n-----END CERTIFICATE-----\n')
         self.assertEqual(
             1,
