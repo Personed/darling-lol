@@ -1,39 +1,26 @@
-<div align="center">
-  <img width="150" height="150" alt="darling-lol" src="darling-lol.png" />
-  <h3>Darling-LoL</h3>
+<img src="darling-lol.png" alt="darling-lol project icon" align="right" width="100" />
 
-  <p>
-    Experimental macOS League of Legends client on x86-64 Linux through Darling
-  </p>
-</div>
+# darling-lol
+
+Darling runtime patches and host-side tools for testing macOS client compatibility on x86-64 Linux. This repository is a fork of [lucannez64/darling-lol](https://github.com/lucannez64/darling-lol).
 
 > [!IMPORTANT]
->
-> ## Critical Announcement
->
-> **1. Maintenance:** Built mainly as a technical challenge, because everyone kept telling me it was impossible. I do not have the time to maintain it fully. Apart from issues that block you completely, I will only review and merge pull requests.
->
-> **2. Bans:** **You will probably get permabanned.** You alone are responsible for launching the game in a modified environment (Darling).
->
-> - **DO NOT cheat.**
-> - **DO NOT play ranked.**
-> - **DO NOT use your main account.**
->
-> _Note: Currently triggering 3-Day Suspensions ("UNSUPPORTED_THIRD_PARTY_TOOLS"). DON'T USE IT RN._
->
-> **3. Continuity:** If discontinued, patches remain available under their upstream licenses, and the original integration tooling under GPL-3.0.
->
-> **4. To Riot:** A lot of players want to play your game on Linux. If you want to fix this, make LoL Next compatible natively or via a layer like Proton (Epic did it with Easy Anti-Cheat, kernel anticheat included). Contact: `darling-lolriot@proton.me` (especially for an official or supported version of League on Linux).
->
-> _Open to work: part-time remote as an employee, or full-time remote as a freelancer for a mission._
+> This is an experimental, unofficial compatibility project. Riot does not support running League of Legends through Darling, and account restrictions have been reported. Use Riot's supported Windows or macOS setup for play. Use the [offline regression checks](docs/TESTING.md#patch-and-offline-checks) for development. See [account risk and Riot's terms](docs/INTEROPERABILITY.md#7-user-agreements-and-account-risk).
 
----
+## Start here
+
+| I want to… | Where to start |
+| --- | --- |
+| Check a Linux host | Run the read-only host diagnostics with `python3 tools/doctor.py`. See [troubleshooting](docs/TROUBLESHOOTING.md) for details. |
+| Compare real hardware | See the [compatibility matrix](docs/COMPATIBILITY.md) for tested systems and measurement conditions. |
+| Build or maintain the runtime | Read the [setup guide](docs/SETUP.md) and [contribution guide](CONTRIBUTING.md). |
+| Understand the scope | Read [interoperability](docs/INTEROPERABILITY.md) and the [third-party notices](NOTICE.md). |
 
 ## Status
 
-This is a development snapshot, not a finished launcher. The Riot and League clients launch, and manually played ARAM games have run. Graphics, audio, input, startup crashes and memory reclamation have received compatibility fixes.
+The development snapshot records manual client startup and ARAM observations on the machines in the compatibility matrix. Graphics, audio, input, startup and memory-reclamation changes are tracked in the status report.
 
-- **Performance:** On a Ryzen 5 5500 / RX 6600, ARAM averages about **118–135 FPS** (slowest 10-second stretches around 106–119; higher figures with Hyprland's direct scanout off). Fights were 70–80 FPS before the 2026-10-13/14 work, versus 170–190 on Windows.
+- **Recorded October 2026 run:** On a Ryzen 5 5500 / RX 6600, ARAM averages about **118–135 FPS** (slowest 10-second stretches around 106–119; higher figures with Hyprland's direct scanout off). Fights were 70–80 FPS before the 2026-10-13/14 work, versus 170–190 on Windows.
 - **Not yet measured:** the effect of the memory changes on client RAM.
 - **Not validated:** a fresh checkout on another machine, end to end.
 - Details: [docs/STATUS.md](docs/STATUS.md) (manual ARAM run and current status) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) (real machines and measured frame times). `darling-lol --doctor` and `darling-lol --perf` (available through the Nix launcher) produce the data for a new row. On native and manual installs, run the equivalent commands `python3 tools/doctor.py` and `python3 tools/perf-baseline.py`.
@@ -68,7 +55,7 @@ Installs dependencies, configures the build environment and compiles Darling-LoL
 Supported distributions: Fedora 44+, Arch Linux (including Artix), Debian 14+, Ubuntu 26.04+. Hosts outside this list (for example Ubuntu 24.04 and its derivatives) can still install through a Fedora Toolbox container with `--toolbox`.
 
 ```bash
-git clone https://github.com/lucannez64/darling-lol
+git clone https://github.com/Personed/darling-lol
 cd darling-lol
 bash scripts/install-native.sh
 ```
@@ -112,7 +99,7 @@ Limits: run updates only after manually closing the clients and shutting Darling
 Ensure no Riot/League session is running before installing the runtime.
 
 ```bash
-git clone https://github.com/lucannez64/darling-lol.git
+git clone https://github.com/Personed/darling-lol.git
 cd darling-lol
 python3 -m venv build/venv
 build/venv/bin/pip install -r requirements.txt
