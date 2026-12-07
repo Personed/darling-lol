@@ -118,19 +118,18 @@ This repository does not pass it as Riot authentication data.
 
 ## 7. User agreements and account risk
 
-Use of the project is at your own risk. You must:
+Riot lists Windows and macOS as the supported operating systems for League of
+Legends. For play, use an installation that meets the published requirements,
+obtain the client from Riot and follow its terms. Riot describes account
+restrictions for use of third-party software that violates its policies. This
+repository records restrictions reported under Darling in the README
+announcement. [System requirements](https://support.riotgames.com/en-us/league-of-legends/performance/minimum-and-recommended-system-requirements-league-of-legends) · [Third-party application policy](https://support.riotgames.com/en-us/riot/events/third-party-applications) · [Riot Terms of Service](https://www.riotgames.com/en/terms-of-service)
 
-- own a legitimate Riot account and obtain the client from Riot;
-- comply with Riot's terms and user agreement;
-- not cheat, exploit, automate gameplay or use the project to gain an unfair
-  advantage;
-- accept that Riot does not support this environment and may suspend or ban
-  accounts, including accounts used only for testing. Do not use a main or
-  ranked account.
-
-The project does not authorise any violation of Riot's terms. If you do not
-agree, do not use the project. Account restrictions are a real risk and are
-documented in the README announcement.
+For compatibility development, use the host diagnosis and offline fixtures.
+Record the commit, distribution, kernel, GPU, driver and failure stage so a
+result can be reproduced. Treat a passing check as evidence for the fixture and
+configuration it exercised. Review redacted diagnostics before sharing and
+keep account and client data out of reports. [Offline validation](TESTING.md#patch-and-offline-checks) · [Reporting instructions](TROUBLESHOOTING.md#before-reporting-a-problem)
 
 ## 8. Trademarks and presentation
 

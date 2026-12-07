@@ -9,14 +9,24 @@ darling-lol --doctor
 ```
 
 It reports the GPU/driver, Vulkan, display session, memory, disk, overlay layer
-and prefix state, and ends with the checks that need attention. If you open an
-issue, attach the machine-readable report and a crash bundle instead of a
-hand-copied log:
+and prefix state, and ends with the checks that need attention. Start an
+issue with the redacted machine-readable host report.
 
 ```sh
 darling-lol --doctor --report doctor.json
-darling-lol --report                # ~/.cache/darling-lol/reports/*.tar.gz
-darling-lol --perf                  # frame pacing from the game's own logs
+```
+
+The doctor redacts home, workspace and prefix paths in the JSON and writes
+the file with mode 0600. It checks candidate Vulkan manifests from
+`VK_DRIVER_FILES` or the older `VK_ICD_FILENAMES` if either is set.
+Otherwise it checks `VK_ADD_DRIVER_FILES` and the usual manifest directories.
+If the check names an override, verify that it points to the intended driver
+manifests. [Vulkan loader discovery rules](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md#driver-discovery)
+
+For additional diagnostics, start with a bundle that omits client logs.
+
+```sh
+darling-lol --report --no-client-logs    # ~/.cache/darling-lol/reports/*.tar.gz
 ```
 
 The crash bundle contains the doctor checks, the runtime/client/zombie process
