@@ -566,6 +566,55 @@ class GpuAndVulkanTests(unittest.TestCase):
             self.assertEqual(len(found), len(set(found)))
 
 
+    def test_vulkan_driver_files_replaces_defaults_and_other_overrides(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            default = root / 'vulkan/icd.d/default.json'
+            scanned = root / 'drivers/scanned.json'
+            direct = root / 'direct.json'
+            legacy = root / 'legacy.json'
+            extra = root / 'extra.json'
+            for manifest in (default, scanned, direct, legacy, extra):
+                manifest.parent.mkdir(parents=True, exist_ok=True)
+                manifest.write_text('{}')
+            (scanned.parent / 'directory.json').mkdir()
+            env = {
+                'XDG_DATA_DIRS': str(root),
+                'VK_DRIVER_FILES': ':'.join(map(str, (direct, scanned.parent, direct))),
+                'VK_ICD_FILENAMES': str(legacy),
+                'VK_ADD_DRIVER_FILES': str(extra),
+            }
+            self.assertEqual(doctor.vulkan_icds(env), [str(direct), str(scanned)])
+            env.pop('VK_DRIVER_FILES')
+            self.assertEqual(doctor.vulkan_icds(env), [str(legacy)])
+
+    def test_vulkan_missing_override_reports_the_selected_setting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            default = root / 'vulkan/icd.d/default.json'
+            default.parent.mkdir(parents=True)
+            default.write_text('{}')
+            env = {'XDG_DATA_DIRS': str(root), 'VK_DRIVER_FILES': str(root / 'missing.json')}
+            data = doctor.gather(prefix=root / 'prefix', env=env, perf_probe=lambda: 'ok')
+        status, message = doctor.check_vulkan(data)
+        self.assertEqual(status, 'fail')
+        self.assertIn('VK_DRIVER_FILES', message)
+
+    def test_vulkan_additional_manifests_precede_defaults(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            default = root / 'vulkan/icd.d/default.json'
+            default.parent.mkdir(parents=True)
+            default.write_text('{}')
+            extra = root / 'extra.json'
+            extra.write_text('{}')
+            found = doctor.vulkan_icds({
+                'XDG_DATA_DIRS': str(root), 'VK_ADD_DRIVER_FILES': str(extra),
+            })
+            self.assertEqual(found[0], str(extra))
+            self.assertIn(str(default), found)
+
+
 class WaylandCheckTests(unittest.TestCase):
     def wayland(self, **fields):
         base = {'requested': '', 'session_type': 'x11', 'socket': '/run/user/1000/wayland-1',
@@ -676,6 +725,7 @@ class ReportTests(unittest.TestCase):
     def test_report_redacts_paths_by_default(self):
         home = str(Path.home())
         data = facts(prefix=home + '/.darling', workspace=home + '/work',
+                     session={'wayland_display': home + '/work/wayland-1'},
                      environment={'DPREFIX': home + '/.darling',
                                   'DARLING_WORKSPACE': home + '/work'},
                      prefix_state={'pid': 0, 'state': 'absent', 'stale_markers': 0})
@@ -685,6 +735,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(document['prefix'], '<prefix>')
         self.assertEqual(document['environment']['DPREFIX'], '<prefix>')
         self.assertEqual(document['environment']['DARLING_WORKSPACE'], '<workspace>')
+        self.assertEqual(document['session']['wayland_display'], '<workspace>/wayland-1')
         self.assertEqual(document['checks'][0]['message'], '<prefix>')
         self.assertNotIn(home, json.dumps(document))
 
@@ -707,6 +758,32 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(document['tool'], 'darling-lol doctor')
             self.assertIn('checks', document)
             self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+
+    def test_cli_report_preserves_the_target_of_a_symlink(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            existing = root / 'existing.txt'
+            existing.write_text('keep me')
+            out = root / 'doctor.json'
+            out.symlink_to(existing)
+            with mock.patch.object(doctor, 'gather', return_value=facts()):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    doctor.main(['--report', str(out)])
+            self.assertEqual(existing.read_text(), 'keep me')
+            self.assertFalse(out.is_symlink())
+            self.assertEqual(json.loads(out.read_text())['tool'], 'darling-lol doctor')
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+
+    def test_report_write_failure_preserves_previous_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            out = root / 'doctor.json'
+            out.write_text('previous report')
+            with mock.patch.object(Path, 'replace', side_effect=PermissionError('fixture error')):
+                with self.assertRaises(PermissionError):
+                    doctor.write_report(out, {'tool': 'darling-lol doctor'})
+            self.assertEqual(out.read_text(), 'previous report')
+            self.assertEqual(list(root.iterdir()), [out])
 
 
 if __name__ == '__main__':

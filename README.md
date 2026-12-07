@@ -13,13 +13,7 @@
 >
 > **1. Maintenance:** Built mainly as a technical challenge, because everyone kept telling me it was impossible. I do not have the time to maintain it fully. Apart from issues that block you completely, I will only review and merge pull requests.
 >
-> **2. Bans:** **You will probably get permabanned.** You alone are responsible for launching the game in a modified environment (Darling).
->
-> - **DO NOT cheat.**
-> - **DO NOT play ranked.**
-> - **DO NOT use your main account.**
->
-> _Note: Currently triggering 3-Day Suspensions ("UNSUPPORTED_THIRD_PARTY_TOOLS"). DON'T USE IT RN._
+> **2. Account restrictions.** The project has reported account restrictions under Darling, including `UNSUPPORTED_THIRD_PARTY_TOOLS`. For play, use a Windows or macOS installation that meets Riot's published requirements. Use [local checks](docs/TESTING.md#patch-and-offline-checks) for Darling development. [Riot support and account risk](docs/INTEROPERABILITY.md#7-user-agreements-and-account-risk)
 >
 > **3. Continuity:** If discontinued, patches remain available under their upstream licenses, and the original integration tooling under GPL-3.0.
 >
