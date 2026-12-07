@@ -772,6 +772,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(document['checks'][0]['message'],
                          'x11 outputs are recorded in <prefix>/session.log')
 
+    def test_report_redacts_both_spellings_of_the_prefix_path(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            prefix = Path('prefix')
+            data = doctor.gather(prefix=prefix, env={}, perf_probe=lambda: 'ok')
+            results = [{'id': 'session', 'title': 'Session', 'status': 'ok',
+                        'message': 'paths: %s/cache and %s/cache' % (prefix, prefix.absolute())}]
+            document = doctor.report(data, results)
+        self.assertEqual(document['checks'][0]['message'],
+                         'paths: <prefix>/cache and <prefix>/cache')
+
     def test_cli_writes_json(self):
         with tempfile.TemporaryDirectory() as folder:
             prefix = Path(folder) / 'prefix'

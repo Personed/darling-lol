@@ -468,7 +468,7 @@ def gather(prefix=None, env=None, proc_root=Path('/proc'), sys_root=Path('/sys')
     """Collect facts once; checks below only interpret them and stay testable."""
     env = dict(os.environ if env is None else env)
     which = which or shutil.which
-    prefix = Path(prefix or configured_prefix(env)).expanduser().absolute()
+    prefix = Path(prefix or configured_prefix(env)).expanduser()
 
     release = os_release()
     memory = meminfo()
@@ -770,12 +770,13 @@ def check_runtime_signing(facts):
 
 
 def check_prefix(facts):
+    prefix = Path(facts['prefix']).absolute()
     if not facts['prefix_exists']:
-        return 'fail', 'Prefix %s does not exist; run the installer first' % facts['prefix']
+        return 'fail', 'Prefix %s does not exist; run the installer first' % prefix
     if not facts['prefix_launchd']:
         return 'fail', ('Installed launchd is missing from %s; the runtime install did not complete'
                         % facts.get('runtime_dir', '/usr/local/libexec/darling'))
-    return 'ok', facts['prefix']
+    return 'ok', str(prefix)
 
 
 def check_overlays(facts):
@@ -879,12 +880,12 @@ def summarize(results):
 
 def redact_text(text, prefix='', workspace=''):
     """Replace the home, prefix and workspace paths before a report is shared."""
-    replacements = [
-        (str(prefix), '<prefix>'),
-        (str(workspace), '<workspace>'),
-        (str(Path.home()), '~'),
-    ]
-    for value, placeholder in sorted(replacements, key=lambda pair: len(pair[0]), reverse=True):
+    replacements = {}
+    for path, placeholder in ((prefix, '<prefix>'), (workspace, '<workspace>'), (Path.home(), '~')):
+        if path:
+            replacements.setdefault(str(path), placeholder)
+            replacements.setdefault(str(Path(path).absolute()), placeholder)
+    for value, placeholder in sorted(replacements.items(), key=lambda pair: len(pair[0]), reverse=True):
         if value in ('', '.', '/'):
             continue
         if value.startswith('/') or text == value:
