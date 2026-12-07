@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -173,10 +174,15 @@ def bundle_digest(data):
 def current(folder, digest):
     try:
         stamp = json.loads((folder / STAMP).read_text())
+        if not isinstance(stamp, dict) or stamp.get('digest') != digest:
+            return False
+        for name in (KEYCHAIN, TRUST_SETTINGS):
+            path = folder / name
+            if not path.is_file() or path.stat().st_size == 0:
+                return False
+        return True
     except (OSError, ValueError):
         return False
-    return (stamp.get('digest') == digest and (folder / KEYCHAIN).is_file()
-            and (folder / TRUST_SETTINGS).is_file())
 
 
 def server_running(prefix):
@@ -247,9 +253,6 @@ def ensure(prefix, bundle, darling, force=False, timeout=600):
         if present != wanted:
             print(f'Root certificates: the guest rejected {len(wanted - present)} of {len(wanted)}; '
                   f'see {work}/add-errors.txt', file=sys.stderr, flush=True)
-            # Kept for inspection; the outputs are still published.
-        else:
-            keep = False
         if not (work / 'placed').exists():
             # A running guest could not see a new directory; publish on the host for
             # the next Darling start.
@@ -258,6 +261,7 @@ def ensure(prefix, bundle, darling, force=False, timeout=600):
                 print('Darling system root store installed; it takes effect after `darling shutdown`',
                       file=sys.stderr, flush=True)
         write_stamp(folder, digest, bundle, roots, present)
+        keep = present != wanted
         print(f'Darling system root store has {len(present)} certificates', flush=True)
         return 0
     except OSError as error:
@@ -284,8 +288,11 @@ def main(argv=None):
         except (Failure, OSError):
             return 1
     try:
-        return ensure(args.prefix.expanduser(), args.bundle or default_bundle(), args.darling.split(), args.force)
-    except (Failure, OSError) as error:
+        darling = shlex.split(args.darling)
+        if not darling:
+            raise Failure('a Darling command is required')
+        return ensure(args.prefix.expanduser(), args.bundle or default_bundle(), darling, args.force)
+    except (Failure, OSError, ValueError) as error:
         print(f'Darling system root certificates were not installed: {error}', file=sys.stderr, flush=True)
         return 1
 

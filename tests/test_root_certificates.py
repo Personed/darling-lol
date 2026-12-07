@@ -12,6 +12,7 @@ from pathlib import Path
 import plistlib
 import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -77,15 +78,27 @@ def asn1_issuer(der):
 
 @unittest.skipUnless(shutil.which('openssl'), 'openssl is required')
 class RootCertificateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = b''.join(
+            subprocess.run(
+                ['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+                 '-nodes', '-keyout', os.devnull, '-subj', f'/CN=Fixture Root {serial}',
+                 '-set_serial', str(serial), '-days', '1'],
+                capture_output=True, check=True,
+            ).stdout
+            for serial in (1, 2, 128, 256)
+        )
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.bundle = tool['default_bundle']()
-        self.data = self.bundle.read_bytes()
+        self.bundle = self.root / 'roots.pem'
+        self.bundle.write_bytes(self.data)
         self.prefix = self.root / 'prefix'
         self.prefix.mkdir()
-        stubs = self.root / 'bin'
+        stubs = self.root / 'bin with spaces'
         stubs.mkdir()
         for name, text in (('darling', DARLING_STUB), ('security', SECURITY_STUB)):
             # /usr/bin/env is not everywhere (e.g. the Nix build sandbox).
@@ -103,7 +116,7 @@ class RootCertificateTests(unittest.TestCase):
         try:
             with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
                 status = tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle or self.bundle),
-                                       '--darling', ' '.join(self.darling)])
+                                       '--darling', shlex.join(self.darling)])
         finally:
             os.environ.clear()
             os.environ.update(saved)
@@ -111,11 +124,8 @@ class RootCertificateTests(unittest.TestCase):
 
     def test_fields_match_openssl(self):
         roots = tool['load_roots'](self.data, report=lambda line: None)
-        self.assertGreater(len(roots), 50)
-        samples = [roots[0], roots[len(roots) // 2], roots[-1]]
-        # Include a serial whose INTEGER needs a leading zero octet, if the bundle has one.
-        samples += [cert for cert in roots if cert['serial'][0] == 0][:1]
-        for cert in samples:
+        self.assertEqual(len(roots), 4)
+        for cert in roots:
             fingerprint = openssl(cert['der'], '-fingerprint', '-sha1').split('=', 1)[1].strip()
             self.assertEqual(cert['sha1'], fingerprint.replace(':', ''))
             serial = openssl(cert['der'], '-serial').split('=', 1)[1].strip()
@@ -159,13 +169,25 @@ class RootCertificateTests(unittest.TestCase):
         self.assertTrue(kept, output)
         shutil.rmtree(kept.group(1))
 
+    def test_stamp_failure_keeps_the_guest_diagnostics(self):
+        folder = self.prefix / 'System/Library/Keychains'
+        (folder / tool['STAMP']).mkdir(parents=True)
+
+        status, output = self.run_tool()
+        self.assertEqual(status, 1, output)
+        kept = re.search(r'work files kept in ([^\n]+)', output)
+        self.assertIsNotNone(kept, output)
+        work = Path(kept.group(1))
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        self.assertTrue((work / 'guest.log').is_file(), output)
+
     def test_check_flag_reports_currency_without_starting_darling(self):
         bundle = self.root / 'test-bundle.pem'
         bundle.write_bytes(b'-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n')
         self.assertEqual(
             1,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
         folder = self.prefix / 'System/Library/Keychains'
         folder.mkdir(parents=True)
@@ -175,13 +197,33 @@ class RootCertificateTests(unittest.TestCase):
         self.assertEqual(
             0,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
+        stamp = folder / tool['STAMP']
+        valid_stamp = stamp.read_text()
+        stamp.write_text('null\n')
+        self.assertEqual(
+            1,
+            tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
+                          '--darling', shlex.join(self.darling), '--check']),
+        )
+        stamp.write_text(valid_stamp)
+        for name in (tool['KEYCHAIN'], tool['TRUST_SETTINGS']):
+            with self.subTest(output=name):
+                path = folder / name
+                original = path.read_bytes()
+                path.write_bytes(b'')
+                self.assertEqual(
+                    1,
+                    tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
+                                  '--darling', shlex.join(self.darling), '--check']),
+                )
+                path.write_bytes(original)
         bundle.write_bytes(b'-----BEGIN CERTIFICATE-----\nBAUG\n-----END CERTIFICATE-----\n')
         self.assertEqual(
             1,
             tool['main'](['--prefix', str(self.prefix), '--bundle', str(bundle),
-                          '--darling', ' '.join(self.darling), '--check']),
+                          '--darling', shlex.join(self.darling), '--check']),
         )
         self.assertEqual(self.log.read_text(), '')
 
