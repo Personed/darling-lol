@@ -745,6 +745,17 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(document['prefix'], '/tmp/darling-prefix')
         self.assertFalse(document['redacted'])
 
+    def test_relative_paths_do_not_change_report_identifiers(self):
+        results = [{'id': 'session', 'title': 'Session', 'status': 'ok',
+                    'message': 'Session is ready'}]
+        for prefix in ('darling-lol', 'session', 'ok'):
+            with self.subTest(prefix=prefix):
+                document = doctor.report(facts(prefix=prefix, environment={'DPREFIX': prefix}), results)
+                self.assertEqual(document['tool'], 'darling-lol doctor')
+                self.assertEqual(document['checks'][0]['id'], 'session')
+                self.assertEqual(document['checks'][0]['status'], 'ok')
+                self.assertEqual(document['environment']['DPREFIX'], '<prefix>')
+
     def test_cli_writes_json(self):
         with tempfile.TemporaryDirectory() as folder:
             prefix = Path(folder) / 'prefix'

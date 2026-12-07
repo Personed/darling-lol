@@ -919,7 +919,17 @@ def report(facts, results, redact=True):
         'switches': facts.get('switches', {}),
         'checks': results,
     }
-    return redact_paths(document, prefix, facts.get('workspace', '')) if redact else document
+    if redact:
+        workspace = facts.get('workspace', '')
+        # A relative path can also be a check ID or status.
+        for key in ('host', 'session', 'gpus', 'vulkan_icds', 'environment'):
+            document[key] = redact_paths(document[key], prefix, workspace)
+        document['checks'] = [
+            dict(check, title=redact_text(check['title'], prefix, workspace),
+                 message=redact_text(check['message'], prefix, workspace))
+            for check in results
+        ]
+    return document
 
 
 def write_report(path, document):
