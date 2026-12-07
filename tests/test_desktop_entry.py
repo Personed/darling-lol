@@ -49,13 +49,13 @@ class DesktopEntryTests(unittest.TestCase):
                    **extra)
         return env
 
-    def install(self, project, *args):
+    def install(self, project, *args, timeout=None, **extra_env):
         script = project / 'desktop-entry.py'
         script.write_text(HELPER.read_text()
                           .replace('@PROJECT_ROOT@', str(project))
                           .replace('@HOST_HOME@', str(self.home)))
         return subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True,
-                              env=self.child_env(), check=False)
+                              env=self.child_env(**extra_env), check=False, timeout=timeout)
 
     def entry(self):
         return self.home / '.local/share/applications/darling-launcher.desktop'
@@ -101,6 +101,38 @@ class DesktopEntryTests(unittest.TestCase):
         self.assertTrue(desktop_entry.is_file())
         self.assertEqual((icons / 'league-of-legends.png').read_text(), 'user icon')
         self.assertTrue(self.entry().is_file())
+
+    def test_disabled_xdg_desktop_only_installs_the_application_entry(self):
+        project = self.project()
+        (self.home / 'Desktop').mkdir()
+        bin_dir = self.root / 'bin'
+        bin_dir.mkdir()
+        helper = bin_dir / 'xdg-user-dir'
+        helper.write_text('#!/bin/sh\nprintf "%s\\n" "$HOME"\n')
+        helper.chmod(0o755)
+
+        result = self.install(project, PATH=f'{bin_dir}{os.pathsep}{os.defpath}')
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.entry().is_file())
+        self.assertFalse((self.home / self.entry().name).exists())
+        self.assertFalse((self.home / 'Desktop' / self.entry().name).exists())
+
+    def test_unresponsive_xdg_helper_falls_back_to_the_default_desktop(self):
+        project = self.project()
+        desktop = self.home / 'Desktop'
+        desktop.mkdir()
+        bin_dir = self.root / 'bin'
+        bin_dir.mkdir()
+        helper = bin_dir / 'xdg-user-dir'
+        helper.write_text('#!/bin/sh\nexec sleep 20\n')
+        helper.chmod(0o755)
+
+        result = self.install(project, timeout=10, PATH=f'{bin_dir}{os.pathsep}{os.defpath}')
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.entry().is_file())
+        self.assertTrue((desktop / self.entry().name).is_file())
 
     def test_removes_legacy_artifacts_pointing_at_the_current_launcher(self):
         project = self.project()
