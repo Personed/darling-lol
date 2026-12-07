@@ -749,6 +749,12 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(document['prefix'], '/tmp/darling-prefix')
         self.assertFalse(document['redacted'])
 
+    def test_unredacted_report_identifies_a_relative_prefix(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            data = facts(prefix='profiles')
+            document = doctor.report(data, [], redact=False)
+        self.assertEqual(document['prefix'], str(Path(folder) / 'profiles'))
+
     def test_relative_paths_do_not_change_report_identifiers(self):
         results = [{'id': 'session', 'title': 'Session', 'status': 'ok',
                     'message': 'Session is ready'}]

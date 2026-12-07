@@ -380,7 +380,7 @@ def build(prefix, out_dir, launch_log=None, label=None, redact=True, all_process
         'created': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
         'host': {key: facts['host'][key] for key in ('distro', 'kernel', 'arch')},
         'python': platform.python_version(),
-        'prefix': '<prefix>' if redact else facts['prefix'],
+        'prefix': '<prefix>' if redact else str(Path(facts['prefix']).absolute()),
         'redacted': redact,
         'archive': archive.name,
         'doctor': {'summary': doctor.summarize(checks), 'checks': checks},

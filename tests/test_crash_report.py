@@ -224,6 +224,13 @@ class BuildTests(unittest.TestCase):
         self.assertIn('Cache is at <prefix>/cache', launch_log)
         self.assertNotIn(str(self.prefix), launch_log)
 
+    def test_unredacted_bundle_identifies_a_relative_prefix(self):
+        with chdir(self.root):
+            archive, _ = self.build(prefix=Path('prefix'), redact=False)
+        with tarfile.open(archive) as tar:
+            document = json.loads(tar.extractfile('lol-report/report.json').read())
+        self.assertEqual(document['prefix'], str(self.prefix))
+
     def test_bundle_omits_riot_command_line_tokens(self):
         make_process(self.proc, 202, 200, 'S', 'LeagueClientUx',
                      ['LeagueClientUx', '--remoting-auth-token=synthetic-remote',

@@ -910,7 +910,7 @@ def report(facts, results, redact=True):
         'gpus': facts['gpus'],
         'vulkan_icds': facts['vulkan_icds'],
         'vulkan_override': facts.get('vulkan_override', ''),
-        'prefix': '<prefix>' if redact else prefix,
+        'prefix': '<prefix>' if redact else str(Path(prefix).absolute()),
         'redacted': redact,
         'environment': facts['environment'],
         'trace_env': facts.get('trace_env', []),
