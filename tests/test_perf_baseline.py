@@ -137,6 +137,11 @@ class DiscoveryTests(unittest.TestCase):
         link.symlink_to(self.new.with_name('removed.csv'))
         self.assertEqual(perf.discover(self.prefix), [self.new, self.old])
 
+    def test_cyclic_log_link_does_not_hide_other_matches(self):
+        link = self.new.with_name('cyclic_netstats.csv')
+        link.symlink_to(link.name)
+        self.assertEqual(perf.discover(self.prefix), [self.new, self.old])
+
     def test_non_regular_netstats_paths_are_skipped(self):
         self.new.with_name('directory_netstats.csv').mkdir()
         if hasattr(os, 'mkfifo'):

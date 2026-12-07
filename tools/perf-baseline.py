@@ -62,7 +62,7 @@ def discover(prefix=None):
     for path in Path(prefix, DEFAULT_GAME_LOGS).glob('*/*_netstats.csv'):
         try:
             metadata = path.stat()
-        except FileNotFoundError:
+        except OSError:
             continue
         if stat.S_ISREG(metadata.st_mode):
             candidates.append((metadata.st_mtime, path))
