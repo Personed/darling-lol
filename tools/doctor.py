@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check whether this host can run darling-lol, and write a report to attach to an issue.
+"""Check darling-lol host prerequisites and write a diagnostic report.
 
 The checks never start the game, the client or the runtime. They read host
 information, the prefix and the environment, so the command is safe to run at
@@ -23,6 +23,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -158,28 +159,39 @@ def read_gpus(sys_root=Path('/sys'), proc_root=Path('/proc')):
     return cards
 
 
+def vulkan_override(env):
+    return next((name for name in ('VK_DRIVER_FILES', 'VK_ICD_FILENAMES') if name in env), '')
+
+
 def vulkan_icds(env=None):
-    """Vulkan ICD manifests the loader can see, including Nix's driver store."""
-    env = env or os.environ
-    search = [
-        '/usr/share/vulkan/icd.d',
-        '/usr/local/share/vulkan/icd.d',
-        '/run/opengl-driver/share/vulkan/icd.d',
-        '/etc/vulkan/icd.d',
-        *[os.path.join(value, 'vulkan/icd.d')
-          for value in (env.get('XDG_DATA_DIRS') or '').split(':') if value],
-    ]
+    """Find candidate Vulkan manifests using the host's driver search settings."""
+    env = os.environ if env is None else env
+    override = vulkan_override(env)
+    requested = env.get(override or 'VK_ADD_DRIVER_FILES', '').split(os.pathsep)
+    search = [(value, True) for value in requested if value]
+    if not override:
+        directories = [
+            '/usr/share/vulkan/icd.d',
+            '/usr/local/share/vulkan/icd.d',
+            '/run/opengl-driver/share/vulkan/icd.d',
+            '/etc/vulkan/icd.d',
+            *[os.path.join(value, 'vulkan/icd.d')
+              for value in (env.get('XDG_DATA_DIRS') or '').split(os.pathsep) if value],
+        ]
+        search.extend((directory, False) for directory in directories)
     found = []
-    for folder in filter(None, search):
+    for location, explicit in search:
+        path = Path(location)
         try:
-            names = sorted(p.name for p in Path(folder).glob('*.json'))
+            if explicit and location.endswith('.json'):
+                if path.is_file():
+                    found.append(str(path))
+            else:
+                found.extend(str(candidate) for candidate in sorted(path.glob('*.json'))
+                             if candidate.is_file())
         except OSError:
-            names = []
-        for name in names:
-            item = os.path.join(folder, name)
-            if item not in found:
-                found.append(item)
-    return found
+            continue
+    return list(dict.fromkeys(found))
 
 
 def prefix_state(prefix, proc_root=Path('/proc')):
@@ -492,6 +504,7 @@ def gather(prefix=None, env=None, proc_root=Path('/proc'), sys_root=Path('/sys')
         'disk': {'free': free_disk, 'free_gib': gib(free_disk)},
         'gpus': read_gpus(sys_root, proc_root),
         'vulkan_icds': vulkan_icds(env),
+        'vulkan_override': vulkan_override(env),
         'nvidia_egl': nvidia_egl_location(),
         'prefix': str(prefix),
         'workspace': env.get('DARLING_WORKSPACE', ''),
@@ -603,10 +616,13 @@ def check_switches(facts):
 
 def check_vulkan(facts):
     icds = facts['vulkan_icds']
+    override = facts.get('vulkan_override')
     if not icds:
+        if override:
+            return 'fail', 'No Vulkan ICD found via %s. Check the manifest paths in that setting.' % override
         return 'fail', 'No Vulkan ICD found; install the Mesa Vulkan driver (vulkan-radeon or vulkan-intel)'
     names = ', '.join(Path(item).name for item in icds)
-    return 'ok', names
+    return 'ok', '%s (%s)' % (names, override) if override else names
 
 
 def check_toolbox_nvidia_egl(facts):
@@ -754,12 +770,13 @@ def check_runtime_signing(facts):
 
 
 def check_prefix(facts):
+    prefix = Path(facts['prefix']).absolute()
     if not facts['prefix_exists']:
-        return 'fail', 'Prefix %s does not exist; run the installer first' % facts['prefix']
+        return 'fail', 'Prefix %s does not exist; run the installer first' % prefix
     if not facts['prefix_launchd']:
         return 'fail', ('Installed launchd is missing from %s; the runtime install did not complete'
                         % facts.get('runtime_dir', '/usr/local/libexec/darling'))
-    return 'ok', facts['prefix']
+    return 'ok', str(prefix)
 
 
 def check_overlays(facts):
@@ -863,52 +880,78 @@ def summarize(results):
 
 def redact_text(text, prefix='', workspace=''):
     """Replace the home, prefix and workspace paths before a report is shared."""
-    replacements = [
-        (str(prefix), '<prefix>'),
-        (str(workspace), '<workspace>'),
-        (str(Path.home()), '~'),
-    ]
-    for value, placeholder in replacements:
-        if value and value not in ('', '.'):
+    replacements = {}
+    for path, placeholder in ((prefix, '<prefix>'), (workspace, '<workspace>'), (Path.home(), '~')):
+        if path:
+            replacements.setdefault(str(path), placeholder)
+            replacements.setdefault(str(Path(path).absolute()), placeholder)
+    for value, placeholder in sorted(replacements.items(), key=lambda pair: len(pair[0]), reverse=True):
+        if value in ('', '.', '/'):
+            continue
+        if value.startswith('/') or text == value:
             text = text.replace(value, placeholder)
+        else:
+            pattern = r'(?<![\w./-])(?:\./)?%s(?=/)' % re.escape(value)
+            text = re.sub(pattern, placeholder, text)
     return text
 
 
 def report(facts, results, redact=True):
     prefix = facts['prefix']
-    workspace = facts.get('workspace', '')
-    checks = results
-    environment = facts['environment']
-    icds = facts['vulkan_icds']
-    if redact:
-        checks = [
-            dict(check, title=redact_text(check['title'], prefix, workspace),
-                 message=redact_text(check['message'], prefix, workspace))
-            for check in results
-        ]
-        environment = {
-            key: redact_text(value, prefix, workspace)
-            for key, value in environment.items()
-        }
-        icds = [redact_text(item, prefix, workspace) for item in icds]
-    return {
+    document = {
         'schema': SCHEMA,
         'tool': 'darling-lol doctor',
         'created': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-        'summary': summarize(checks),
+        'summary': summarize(results),
         'host': facts['host'],
         'session': facts['session'],
         'memory': facts['memory'],
         'disk': facts['disk'],
         'gpus': facts['gpus'],
-        'vulkan_icds': icds,
-        'prefix': '<prefix>' if redact else prefix,
+        'vulkan_icds': facts['vulkan_icds'],
+        'vulkan_override': facts.get('vulkan_override', ''),
+        'prefix': '<prefix>' if redact else str(Path(prefix).absolute()),
         'redacted': redact,
-        'environment': environment,
+        'environment': facts['environment'],
         'trace_env': facts.get('trace_env', []),
         'switches': facts.get('switches', {}),
-        'checks': checks,
+        'checks': results,
     }
+    if redact:
+        workspace = facts.get('workspace', '')
+
+        def clean(value):
+            return redact_text(value, prefix, workspace)
+
+        session = dict(facts['session'])
+        environment = dict(facts['environment'])
+        for values, key in ((session, 'wayland_display'), (environment, 'WAYLAND_DISPLAY')):
+            if '/' in values.get(key, ''):
+                values[key] = clean(values[key])
+        for key, placeholder in (('DPREFIX', '<prefix>'), ('DARLING_WORKSPACE', '<workspace>')):
+            if environment.get(key):
+                environment[key] = placeholder
+        document['session'] = session
+        document['environment'] = environment
+        document['vulkan_icds'] = [clean(item) for item in facts['vulkan_icds']]
+        document['checks'] = [
+            dict(check, message=clean(check['message']))
+            for check in results
+        ]
+    return document
+
+
+def write_report(path, document):
+    fd, name = tempfile.mkstemp(prefix='.doctor-', dir=path.parent)
+    staged = Path(name)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as output:
+            os.fchmod(output.fileno(), 0o600)
+            json.dump(document, output, indent=2)
+            output.write('\n')
+        staged.replace(path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def render(facts, results):
@@ -935,7 +978,7 @@ def render(facts, results):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Check this host for darling-lol and write an attachable report.')
+    parser = argparse.ArgumentParser(description='Check darling-lol host prerequisites and write a report.')
     parser.add_argument('--json', action='store_true', help='print the report as JSON')
     parser.add_argument('--report', type=Path, help='write the JSON report to this file')
     parser.add_argument('--prefix', type=Path, help='Darling prefix (default: DPREFIX or ~/.darling)')
@@ -948,8 +991,7 @@ def main(argv=None):
     document = report(facts, results, redact=not args.no_redact)
 
     if args.report:
-        args.report.write_text(json.dumps(document, indent=2) + '\n')
-        os.chmod(args.report, 0o600)
+        write_report(args.report, document)
     if args.json:
         print(json.dumps(document, indent=2))
     else:

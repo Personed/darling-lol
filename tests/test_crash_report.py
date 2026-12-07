@@ -6,6 +6,7 @@ import os
 import tarfile
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
@@ -213,6 +214,22 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn(str(Path.home()), combined)
         self.assertNotIn('do-not-publish', combined)
         self.assertIn('~/.darling running', combined)
+
+    def test_bundle_redacts_absolute_paths_for_a_relative_prefix(self):
+        self.launch.write_text('Cache is at %s/cache\n' % self.prefix)
+        with chdir(self.root):
+            archive, _ = self.build(prefix=Path('prefix'))
+        with tarfile.open(archive) as tar:
+            launch_log = tar.extractfile('lol-report/logs/launch.log.tail').read().decode()
+        self.assertIn('Cache is at <prefix>/cache', launch_log)
+        self.assertNotIn(str(self.prefix), launch_log)
+
+    def test_unredacted_bundle_identifies_a_relative_prefix(self):
+        with chdir(self.root):
+            archive, _ = self.build(prefix=Path('prefix'), redact=False)
+        with tarfile.open(archive) as tar:
+            document = json.loads(tar.extractfile('lol-report/report.json').read())
+        self.assertEqual(document['prefix'], str(self.prefix))
 
     def test_bundle_omits_riot_command_line_tokens(self):
         make_process(self.proc, 202, 200, 'S', 'LeagueClientUx',
