@@ -168,7 +168,7 @@ def vulkan_icds(env=None):
     env = os.environ if env is None else env
     override = vulkan_override(env)
     requested = env.get(override or 'VK_ADD_DRIVER_FILES', '').split(os.pathsep)
-    search = [(Path(value), True) for value in requested if value]
+    search = [(value, True) for value in requested if value]
     if not override:
         directories = [
             '/usr/share/vulkan/icd.d',
@@ -178,12 +178,14 @@ def vulkan_icds(env=None):
             *[os.path.join(value, 'vulkan/icd.d')
               for value in (env.get('XDG_DATA_DIRS') or '').split(os.pathsep) if value],
         ]
-        search.extend((Path(directory), False) for directory in directories)
+        search.extend((directory, False) for directory in directories)
     found = []
-    for path, explicit in search:
+    for location, explicit in search:
+        path = Path(location)
         try:
-            if explicit and path.is_file():
-                found.append(str(path))
+            if explicit and location.endswith('.json'):
+                if path.is_file():
+                    found.append(str(path))
             else:
                 found.extend(str(candidate) for candidate in sorted(path.glob('*.json'))
                              if candidate.is_file())
@@ -466,7 +468,7 @@ def gather(prefix=None, env=None, proc_root=Path('/proc'), sys_root=Path('/sys')
     """Collect facts once; checks below only interpret them and stay testable."""
     env = dict(os.environ if env is None else env)
     which = which or shutil.which
-    prefix = Path(prefix or configured_prefix(env)).expanduser()
+    prefix = Path(prefix or configured_prefix(env)).expanduser().absolute()
 
     release = os_release()
     memory = meminfo()
@@ -883,19 +885,14 @@ def redact_text(text, prefix='', workspace=''):
         (str(Path.home()), '~'),
     ]
     for value, placeholder in sorted(replacements, key=lambda pair: len(pair[0]), reverse=True):
-        if value not in ('', '.', '/'):
+        if value in ('', '.', '/'):
+            continue
+        if value.startswith('/') or text == value:
             text = text.replace(value, placeholder)
+        else:
+            pattern = r'(?<![\w./-])(?:\./)?%s(?=/)' % re.escape(value)
+            text = re.sub(pattern, placeholder, text)
     return text
-
-
-def redact_paths(value, prefix, workspace):
-    if isinstance(value, str):
-        return redact_text(value, prefix, workspace)
-    if isinstance(value, dict):
-        return {key: redact_paths(item, prefix, workspace) for key, item in value.items()}
-    if isinstance(value, list):
-        return [redact_paths(item, prefix, workspace) for item in value]
-    return value
 
 
 def report(facts, results, redact=True):
@@ -921,23 +918,39 @@ def report(facts, results, redact=True):
     }
     if redact:
         workspace = facts.get('workspace', '')
-        # A relative path can also be a check ID or status.
-        for key in ('host', 'session', 'gpus', 'vulkan_icds', 'environment'):
-            document[key] = redact_paths(document[key], prefix, workspace)
+
+        def clean(value):
+            return redact_text(value, prefix, workspace)
+
+        session = dict(facts['session'])
+        environment = dict(facts['environment'])
+        for values, key in ((session, 'wayland_display'), (environment, 'WAYLAND_DISPLAY')):
+            if '/' in values.get(key, ''):
+                values[key] = clean(values[key])
+        for key, placeholder in (('DPREFIX', '<prefix>'), ('DARLING_WORKSPACE', '<workspace>')):
+            if environment.get(key):
+                environment[key] = placeholder
+        document['session'] = session
+        document['environment'] = environment
+        document['vulkan_icds'] = [clean(item) for item in facts['vulkan_icds']]
         document['checks'] = [
-            dict(check, title=redact_text(check['title'], prefix, workspace),
-                 message=redact_text(check['message'], prefix, workspace))
+            dict(check, message=clean(check['message']))
             for check in results
         ]
     return document
 
 
 def write_report(path, document):
-    with tempfile.TemporaryDirectory(prefix='.doctor-', dir=path.parent) as directory:
-        staged = Path(directory) / 'doctor.json'
-        staged.write_text(json.dumps(document, indent=2) + '\n', encoding='utf-8')
-        staged.chmod(0o600)
+    fd, name = tempfile.mkstemp(prefix='.doctor-', dir=path.parent)
+    staged = Path(name)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as output:
+            os.fchmod(output.fileno(), 0o600)
+            json.dump(document, output, indent=2)
+            output.write('\n')
         staged.replace(path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def render(facts, results):

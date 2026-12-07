@@ -594,11 +594,15 @@ class GpuAndVulkanTests(unittest.TestCase):
             default = root / 'vulkan/icd.d/default.json'
             default.parent.mkdir(parents=True)
             default.write_text('{}')
-            env = {'XDG_DATA_DIRS': str(root), 'VK_DRIVER_FILES': str(root / 'missing.json')}
-            data = doctor.gather(prefix=root / 'prefix', env=env, perf_probe=lambda: 'ok')
-        status, message = doctor.check_vulkan(data)
-        self.assertEqual(status, 'fail')
-        self.assertIn('VK_DRIVER_FILES', message)
+            library = root / 'driver.so'
+            library.write_bytes(b'fixture')
+            for path in (root / 'missing.json', library):
+                with self.subTest(path=path.name):
+                    env = {'XDG_DATA_DIRS': str(root), 'VK_DRIVER_FILES': str(path)}
+                    data = doctor.gather(prefix=root / 'prefix', env=env, perf_probe=lambda: 'ok')
+                    status, message = doctor.check_vulkan(data)
+                    self.assertEqual(status, 'fail')
+                    self.assertIn('VK_DRIVER_FILES', message)
 
     def test_vulkan_additional_manifests_precede_defaults(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -756,6 +760,18 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(document['checks'][0]['status'], 'ok')
                 self.assertEqual(document['environment']['DPREFIX'], '<prefix>')
 
+    def test_relative_prefix_does_not_mask_the_session_type(self):
+        data = facts(prefix='x11', session={'type': 'x11', 'wayland_display': 'wayland-0'},
+                     environment={'DPREFIX': 'x11', 'XDG_SESSION_TYPE': 'x11'})
+        results = [{'id': 'session', 'title': 'Session', 'status': 'ok',
+                    'message': 'x11 outputs are recorded in x11/session.log'}]
+        document = doctor.report(data, results)
+        self.assertEqual(document['session']['type'], 'x11')
+        self.assertEqual(document['environment']['XDG_SESSION_TYPE'], 'x11')
+        self.assertEqual(document['environment']['DPREFIX'], '<prefix>')
+        self.assertEqual(document['checks'][0]['message'],
+                         'x11 outputs are recorded in <prefix>/session.log')
+
     def test_cli_writes_json(self):
         with tempfile.TemporaryDirectory() as folder:
             prefix = Path(folder) / 'prefix'
@@ -795,6 +811,17 @@ class ReportTests(unittest.TestCase):
                     doctor.write_report(out, {'tool': 'darling-lol doctor'})
             self.assertEqual(out.read_text(), 'previous report')
             self.assertEqual(list(root.iterdir()), [out])
+
+    def test_report_is_written_through_the_open_staging_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'doctor.json'
+            with (
+                mock.patch.object(Path, 'write_text', side_effect=AssertionError('path-based write')),
+                mock.patch.object(Path, 'chmod', side_effect=AssertionError('path-based chmod')),
+            ):
+                doctor.write_report(out, {'tool': 'darling-lol doctor'})
+            self.assertEqual(json.loads(out.read_text())['tool'], 'darling-lol doctor')
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == '__main__':
